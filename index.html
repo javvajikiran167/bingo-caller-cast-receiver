@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bingo Caller — TV</title>
+  <style>
+    /* ── Sunset theme (matches app exactly) ── */
+    :root {
+      --bg:           #2A1A2E;
+      --bg2:          #34203A;
+      --bg3:          #3D2438;
+      --surface:      #3A2440;
+      --text:         #FFF4E6;
+      --text2:        #C9B79E;
+      --accent:       #F4B740;
+      --orange:       #FF6B35;
+      --uncalled-bg:  rgba(255,255,255,0.09);
+      --uncalled-txt: #E2D4C4;
+      /* B I N G O column colours */
+      --col0: #CB4A50; --col1: #E07A33;
+      --col2: #2E8C66; --col3: #2E83BC; --col4: #8A57C2;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: linear-gradient(135deg, var(--bg), var(--bg2), var(--bg3));
+      color: var(--text);
+      font-family: system-ui, sans-serif;
+      overflow: hidden;
+    }
+
+    #app {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* ── Left: board ──────────────────────────── */
+    #board-pane {
+      flex: 0 0 58%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 8px 16px 16px;
+    }
+
+    #board {
+      display: grid;
+      gap: 4px;
+      width: 100%;
+      max-width: 680px;
+    }
+
+    /* set via JS: grid-template-columns */
+
+    .header-row {
+      display: contents;
+    }
+
+    .col-header {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: clamp(12px, 2.2vw, 22px);
+      padding-bottom: 4px;
+    }
+
+    .tile {
+      aspect-ratio: 1;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: clamp(8px, 1.5vw, 17px);
+      background: var(--uncalled-bg);
+      color: var(--uncalled-txt);
+      transition: background 0.25s, color 0.25s, box-shadow 0.25s, transform 0.2s;
+    }
+
+    .tile.called {
+      transform: scale(1.04);
+    }
+
+    .tile.current {
+      box-shadow: 0 0 0 3px var(--accent), 0 0 14px 4px rgba(244,183,64,0.45);
+      transform: scale(1.10);
+    }
+
+    /* ── Right: host panel ────────────────────── */
+    #host-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 16px;
+      border-left: 1px solid rgba(255,255,255,0.08);
+    }
+
+    /* Current call big ball */
+    #current-ball {
+      width: clamp(120px, 22vw, 200px);
+      height: clamp(120px, 22vw, 200px);
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: var(--orange);
+      box-shadow: 0 0 0 4px var(--accent), 0 0 30px 8px rgba(255,107,53,0.4);
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    #current-letter {
+      font-size: clamp(10px, 1.8vw, 18px);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      opacity: 0.85;
+    }
+
+    #current-number {
+      font-size: clamp(40px, 8vw, 80px);
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    /* Empty state */
+    #empty-label {
+      font-size: clamp(14px, 2vw, 20px);
+      color: var(--text2);
+      text-align: center;
+    }
+
+    /* Recent trail */
+    #recent-row {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .recent-chip {
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      transition: background 0.25s;
+    }
+
+    /* Progress */
+    #progress {
+      font-size: clamp(12px, 1.6vw, 16px);
+      color: var(--text2);
+      text-align: center;
+    }
+
+    #progress-bar-wrap {
+      width: 100%;
+      max-width: 180px;
+      height: 4px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    #progress-bar {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 2px;
+      transition: width 0.4s ease;
+    }
+
+    /* Branding */
+    #brand {
+      margin-top: auto;
+      font-size: clamp(11px, 1.4vw, 14px);
+      color: var(--text2);
+      opacity: 0.6;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    /* Connecting overlay */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 16px;
+      z-index: 10;
+    }
+
+    #overlay h1 {
+      font-size: clamp(20px, 4vw, 36px);
+      font-weight: 900;
+    }
+
+    #overlay p {
+      color: var(--text2);
+      font-size: clamp(12px, 1.6vw, 16px);
+    }
+
+    .dot-pulse::after {
+      content: '';
+      animation: dots 1.4s steps(4, end) infinite;
+    }
+    @keyframes dots {
+      0%   { content: ''; }
+      25%  { content: '.'; }
+      50%  { content: '..'; }
+      75%  { content: '...'; }
+      100% { content: ''; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="overlay">
+  <h1 style="color:var(--accent)">🎱 Bingo Caller</h1>
+  <p class="dot-pulse">Waiting for host to connect</p>
+</div>
+
+<div id="app">
+  <div id="board-pane">
+    <div id="board"></div>
+  </div>
+  <div id="host-pane">
+    <div id="current-ball" style="display:none">
+      <span id="current-letter"></span>
+      <span id="current-number">—</span>
+    </div>
+    <p id="empty-label">Ready to play</p>
+    <div id="recent-row"></div>
+    <div id="progress-bar-wrap">
+      <div id="progress-bar" style="width:0%"></div>
+    </div>
+    <p id="progress">0 / 90</p>
+    <p id="brand">Bingo Caller</p>
+  </div>
+</div>
+
+<script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<script>
+'use strict';
+
+const NAMESPACE = 'urn:x-cast:com.bingocaller.app';
+
+// ── Colour helpers ─────────────────────────────────────
+const BINGO_COLS = ['#CB4A50','#E07A33','#2E8C66','#2E83BC','#8A57C2'];
+
+function colourFor(n, mode) {
+  if (mode === 'BINGO_75') {
+    // Column index by 15-number group (B=0, I=1, N=2, G=3, O=4)
+    return BINGO_COLS[Math.floor((n - 1) / 15)] ?? '#FF6B35';
+  }
+  return '#FF6B35'; // 90-ball: single brand orange
+}
+
+// Perceptual luminance → dark or light digit
+function contrastDigit(hex) {
+  const r = parseInt(hex.slice(1,3), 16);
+  const g = parseInt(hex.slice(3,5), 16);
+  const b = parseInt(hex.slice(5,7), 16);
+  return (0.299*r + 0.587*g + 0.114*b) / 255 > 0.5 ? '#0E1726' : '#FFFFFF';
+}
+
+// ── Board builder ──────────────────────────────────────
+let boardBuilt = false;
+let boardMode  = null;
+
+function buildBoard(mode) {
+  if (boardBuilt && boardMode === mode) return;
+  boardBuilt = true;
+  boardMode  = mode;
+
+  const is75 = (mode === 'BINGO_75');
+  const cols = is75 ? 5 : 9;
+  const rows = is75 ? 15 : 10;
+  const total = cols * rows; // 75 or 90
+
+  const board = document.getElementById('board');
+  board.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  board.innerHTML = '';
+
+  // Column headers (75-ball only)
+  if (is75) {
+    const LETTERS = ['B','I','N','G','O'];
+    LETTERS.forEach((letter, ci) => {
+      const hdr = document.createElement('div');
+      hdr.className = 'col-header';
+      hdr.textContent = letter;
+      hdr.style.color = BINGO_COLS[ci];
+      board.appendChild(hdr);
+    });
+  }
+
+  // Tiles in column-major order (col*perCol + row + 1)
+  const perCol = rows;
+  // Render row by row so each row appears as a horizontal strip
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const n = col * perCol + row + 1;
+      if (n > total) continue;
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      tile.id = `t${n}`;
+      tile.textContent = n;
+      board.appendChild(tile);
+    }
+  }
+}
+
+// ── State update ───────────────────────────────────────
+function applyState({ currentNumber, currentLetter, called, mode }) {
+  buildBoard(mode);
+
+  const is75   = (mode === 'BINGO_75');
+  const total  = is75 ? 75 : 90;
+  const calledSet = new Set(called);
+
+  // Update all tiles
+  for (let n = 1; n <= total; n++) {
+    const tile = document.getElementById(`t${n}`);
+    if (!tile) continue;
+
+    if (calledSet.has(n)) {
+      const fill = colourFor(n, mode);
+      tile.style.background = fill;
+      tile.style.color = contrastDigit(fill);
+      tile.classList.add('called');
+    } else {
+      tile.style.background = '';
+      tile.style.color = '';
+      tile.classList.remove('called');
+    }
+
+    if (n === currentNumber) {
+      tile.classList.add('current');
+    } else {
+      tile.classList.remove('current');
+    }
+  }
+
+  // Current ball
+  const ball   = document.getElementById('current-ball');
+  const numEl  = document.getElementById('current-number');
+  const letEl  = document.getElementById('current-letter');
+  const empty  = document.getElementById('empty-label');
+
+  if (currentNumber != null) {
+    const fill = colourFor(currentNumber, mode);
+    ball.style.display = 'flex';
+    ball.style.background = fill;
+    ball.style.boxShadow = `0 0 0 4px #F4B740, 0 0 30px 8px ${fill}66`;
+    ball.style.color = contrastDigit(fill);
+    numEl.textContent = currentNumber;
+    letEl.textContent = currentLetter ?? '';
+    empty.style.display = 'none';
+  } else {
+    ball.style.display = 'none';
+    empty.style.display = '';
+  }
+
+  // Recent trail (last 6, most recent first)
+  const recent = [...called].reverse().slice(0, 6);
+  const recentRow = document.getElementById('recent-row');
+  recentRow.innerHTML = '';
+  const DECAY = [46,42,38,34,30,26]; // chip sizes px
+  recent.forEach((n, i) => {
+    if (n === currentNumber) return; // skip — shown as big ball
+    const size = DECAY[i] ?? 24;
+    const fill = colourFor(n, mode);
+    const chip = document.createElement('div');
+    chip.className = 'recent-chip';
+    chip.style.cssText = `
+      width:${size}px;height:${size}px;
+      background:${fill};color:${contrastDigit(fill)};
+      font-size:${Math.round(size * (n >= 10 ? 0.4 : 0.46))}px;
+    `;
+    chip.textContent = is75
+      ? ['B','I','N','G','O'][Math.floor((n-1)/15)] + n
+      : n;
+    recentRow.appendChild(chip);
+  });
+
+  // Progress
+  const count = called.length;
+  document.getElementById('progress').textContent = `${count} / ${total}`;
+  document.getElementById('progress-bar').style.width =
+    `${Math.round((count / total) * 100)}%`;
+}
+
+// ── Cast receiver setup ────────────────────────────────
+const context = cast.framework.CastReceiverContext.getInstance();
+
+context.addCustomMessageListener(NAMESPACE, event => {
+  try {
+    const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+    if (data.type === 'game_state') {
+      document.getElementById('overlay').style.display = 'none';
+      applyState(data);
+    }
+  } catch (e) {
+    // malformed message — ignore
+  }
+});
+
+context.addEventListener(
+  cast.framework.system.EventType.READY,
+  () => { document.getElementById('overlay').style.display = 'none'; }
+);
+
+context.start({ disableIdleTimeout: true });
+</script>
+</body>
+</html>
